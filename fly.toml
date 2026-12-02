@@ -1,0 +1,34 @@
+# The API at https://api.quack.host, which Service Status on quack.host asks for its figures: each machine's uptime,
+# from HetrixTools, and its load, from New Relic, fetched on a schedule and kept in memory (see src/app.ts). One
+# machine, always running, with nothing on disk, so a deploy can be blue-green.
+#
+# Set up once with setup.sh. Then connect this repo in the dashboard (quack-api > Deployments), which deploys every
+# push to main. HETRIXTOOLS_STATUS_PAGE and NEW_RELIC_ACCOUNT_ID are needed only if a key reaches more than one status
+# page or account; the log then lists them.
+app = "quack-api"
+primary_region = "arn"
+kill_signal = "SIGTERM"
+kill_timeout = 10
+
+[deploy]
+  strategy = "bluegreen" # the new version takes requests only once /up says it has figures
+
+[env]
+  NEW_RELIC_REGION = "us" # "eu" if the account is at one.eu.newrelic.com
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true # starts the machine again if it ever stops
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    path = "/up"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "30s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
