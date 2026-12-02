@@ -124,10 +124,10 @@ function upstream() {
             account: {
               system: {
                 results: [
-                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'greylag', hostname: 'greylag', cpu: 12.345, memory: 40.04, disk: 3 },
-                  { beginTimeSeconds: from + 143 * step, endTimeSeconds: from + 144 * step, facet: 'greylag', hostname: 'greylag', cpu: 50, memory: 41, disk: null },
-                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'teal', hostname: 'teal', cpu: 2, memory: 30, disk: 1 },
-                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'owners-laptop', hostname: 'owners-laptop', cpu: 5, memory: 5, disk: 5 },
+                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'greylag', hostname: 'greylag', cpu: 12.345, memory: 1_020_000_000.4, memoryTotal: 4_000_000_000 },
+                  { beginTimeSeconds: from + 143 * step, endTimeSeconds: from + 144 * step, facet: 'greylag', hostname: 'greylag', cpu: 50, memory: 1_100_000_000, memoryTotal: 8_000_000_000 },
+                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'teal', hostname: 'teal', cpu: 2, memory: 30 },
+                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'owners-laptop', hostname: 'owners-laptop', cpu: 5, memory: 5 },
                 ],
               },
               network: {
@@ -139,9 +139,20 @@ function upstream() {
               },
               // As New Relic answers: the day's newest step is empty, and the last hour has it.
               systemHour: {
-                results: [{ beginTimeSeconds: from + 143 * step, facet: 'greylag', hostname: 'greylag', cpu: null, memory: null, disk: 7 }],
+                results: [{ beginTimeSeconds: from + 143 * step, facet: 'greylag', hostname: 'greylag', cpu: null, memory: null, memoryTotal: null }],
               },
               networkHour: { results: [] },
+              // Two disks, added up; the hour fills the day's empty newest step.
+              storage: {
+                results: [
+                  { beginTimeSeconds: from, facet: ['greylag', '/dev/sda2'], diskRead: 3, diskWrite: 30.6 },
+                  { beginTimeSeconds: from, facet: ['greylag', '/dev/sdb'], diskRead: 2, diskWrite: 4 },
+                  { beginTimeSeconds: from + 143 * step, facet: ['greylag', '/dev/sda2'], diskRead: null, diskWrite: null },
+                ],
+              },
+              storageHour: {
+                results: [{ beginTimeSeconds: from + 143 * step, facet: ['greylag', '/dev/sda2'], diskRead: 7, diskWrite: 70 }],
+              },
             },
           },
         },
@@ -197,21 +208,41 @@ test('the name in an address of ours', () => {
 test('a machine’s network is its busiest interface, and its steps start where the window does', () => {
   const from = 1_000_000 * step;
   const machines = loads(
-    [{ beginTimeSeconds: from + step, facet: 'teal', cpu: 1.26, memory: 2, disk: 3 }],
+    [
+      { beginTimeSeconds: from + step, facet: 'teal', cpu: 1.26, memory: 2, memoryTotal: 4096 },
+      { beginTimeSeconds: from, facet: 'teal', cpu: 1, memory: 1, memoryTotal: 2048 },
+    ],
     [
       { beginTimeSeconds: from, facet: ['teal', 'docker0'], received: 10, sent: 10 },
       { beginTimeSeconds: from, facet: ['teal', 'eth0'], received: 100, sent: 50 },
       { beginTimeSeconds: from + step, facet: ['teal', 'eth0'], received: null, sent: 70.6 },
       { beginTimeSeconds: from + 144 * step, facet: ['teal', 'eth0'], received: 999, sent: 999 },
     ],
+    [],
     from,
   );
   const teal = machines.get('teal')!;
   assert.equal(teal.cpu.length, 144);
-  assert.deepEqual(teal.cpu.slice(0, 3), [null, 1.3, null]);
+  assert.deepEqual(teal.cpu.slice(0, 3), [1, 1.3, null]);
+  assert.equal(teal.memoryTotal, 4096, 'the newest step’s total, though an older row comes after it');
   assert.deepEqual(teal.received.slice(0, 3), [100, null, null]);
   assert.deepEqual(teal.sent.slice(0, 3), [50, 71, null]);
   assert.equal(teal.received[143], null, 'a step past the window is dropped');
+});
+
+test('a step the day and the hour both have counts once toward the busiest interface', () => {
+  const from = 1_000_000 * step;
+  const machines = loads(
+    [],
+    [
+      { beginTimeSeconds: from, facet: ['teal', 'eth0'], received: 150, sent: 0 },
+      { beginTimeSeconds: from + 143 * step, facet: ['teal', 'docker0'], received: 100, sent: 0 },
+      { beginTimeSeconds: from + 143 * step, facet: ['teal', 'docker0'], received: 100, sent: 0 },
+    ],
+    [],
+    from,
+  );
+  assert.equal(machines.get('teal')!.received[0], 150, 'eth0, at 150, outweighs docker0’s 100 counted once');
 });
 
 test('answers with every check on the status page, grouped by machine, with each machine’s load', async (t) => {
@@ -264,7 +295,11 @@ test('answers with every check on the status page, grouped by machine, with each
   assert.equal(load.step, 600);
   assert.equal(load.cpu[0], 12.3);
   assert.equal(load.cpu[143], 50);
-  assert.equal(load.disk[143], 7, 'the hour fills the day’s empty newest step');
+  assert.equal(load.diskRead[143], 7, 'the hour fills the day’s empty newest step');
+  assert.equal(load.diskRead[0], 5, 'every disk of a machine, added up');
+  assert.equal(load.diskWrite[0], 35, 'disk in whole bytes a second');
+  assert.equal(load.memory[0], 1_020_000_000, 'memory in whole bytes');
+  assert.equal(load.memoryTotal, 8_000_000_000, 'the newest step’s total, even though the hour says nothing');
   assert.equal(load.received[0], 125000);
   assert.equal(load.sent[0], 250000);
   assert.equal(vault!.load, null, 'vault.quack.host is a site, and New Relic has no machine called vault');
