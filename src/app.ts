@@ -58,6 +58,7 @@ export function app(options: Options) {
   /** Runs a task now and then every `ms` from when it last started, logging what goes wrong. */
   function repeat(name: string, ms: number, task: () => Promise<void>) {
     const run = async () => {
+      if (stopping.signal.aborted) return;
       const started = Date.now();
       try {
         await task();
@@ -170,15 +171,26 @@ function serve(
     response.writeHead(304, json).end();
     return;
   }
-  const accepts = String(headers['accept-encoding'] ?? '');
-  const [encoding, body] = /\bbr\b/.test(accepts)
+  const accepts = encodings(String(headers['accept-encoding'] ?? ''));
+  const [encoding, body] = accepts.has('br')
     ? ['br', answer.br]
-    : /\bgzip\b/.test(accepts)
+    : accepts.has('gzip')
       ? ['gzip', answer.gzip]
       : [null, answer.body];
   response
     .writeHead(200, { ...json, ...(encoding && { 'content-encoding': encoding }), 'content-length': body.length })
     .end(body);
+}
+
+/** The encodings an Accept-Encoding header takes, leaving out any it refuses with q=0. */
+function encodings(header: string): Set<string> {
+  const names = new Set<string>();
+  for (const part of header.split(',')) {
+    const [name = '', ...params] = part.split(';').map((piece) => piece.trim().toLowerCase());
+    const q = params.find((param) => param.startsWith('q='));
+    if (name && !(q && Number(q.slice(2)) === 0)) names.add(name);
+  }
+  return names;
 }
 
 function plain(response: ServerResponse, status: number, text: string, headers: Record<string, string> = {}) {
