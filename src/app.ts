@@ -23,7 +23,10 @@ export type Options = {
   origin: string;
   /** How often each part is fetched, in milliseconds. */
   every?: { state: number; history: number; load: number };
-  /** The pause between two calls to HetrixTools in one round, in milliseconds. */
+  /**
+   * The pause between two calls to HetrixTools in one round, in milliseconds. HetrixTools allows our account 20 calls a
+   * minute, and the states take 2 of them; at 5 seconds, a round of reports for its 15 checks at most takes 12.
+   */
   pause?: number;
   log?: (line: string) => void;
 };
@@ -35,7 +38,7 @@ const minute = 60_000;
 export function app(options: Options) {
   const { hetrixtools, newrelic, origin } = options;
   const every = options.every ?? { state: minute, history: 10 * minute, load: 10 * minute };
-  const pause = options.pause ?? 1000;
+  const pause = options.pause ?? 5000;
   const log = options.log ?? ((line: string) => console.log(line));
   const now = () => Math.floor(Date.now() / 1000);
 
@@ -44,6 +47,10 @@ export function app(options: Options) {
   const publish = () => {
     answer = encode(build(figures));
   };
+  // New Relic's hosts say which checks are on a machine, so the first answer waits for New Relic's first, or its
+  // failure: otherwise a page could see teal for a moment without its load.
+  let loadTried = false;
+  const ready = () => (figures.state && loadTried ? answer : null);
 
   const stopping = new AbortController();
   const timers = new Set<NodeJS.Timeout>();
@@ -100,8 +107,12 @@ export function app(options: Options) {
   }
 
   async function refreshLoad() {
-    figures.load = { at: now(), machines: await newrelic.load() };
-    publish();
+    try {
+      figures.load = { at: now(), machines: await newrelic.load() };
+    } finally {
+      loadTried = true;
+      publish();
+    }
   }
 
   const server = createServer((request, response) => {
@@ -112,9 +123,9 @@ export function app(options: Options) {
       plain(response, 405, 'only GET and HEAD\n', { allow: 'GET, HEAD' });
     } else if (path === '/up') {
       // Fly's check, and what a blue-green deploy waits for: a new version takes requests once it has figures.
-      plain(response, answer ? 200 : 503, answer ? 'up\n' : 'no figures yet\n');
+      plain(response, ready() ? 200 : 503, ready() ? 'up\n' : 'no figures yet\n');
     } else if (path === '/service-status') {
-      serve(request.headers, response, answer, origin);
+      serve(request.headers, response, ready(), origin);
     } else {
       plain(response, 404, 'not found\n');
     }

@@ -1,15 +1,15 @@
 /**
  * HetrixTools' v3 API, read with a key that may only read: the status page, the checks on it, their reports and their
  * outages. A check comes with its target, its address and the address's city; all three are dropped here, and what
- * leaves this file is the check's public name and, when its target is one of our machines, that machine's name.
+ * leaves this file is the check's public name and, when its target is an address of ours, the name in that address.
  *
  * Spec: https://docs.hetrixtools.com/api/v3/api.yaml
  */
 
 const base = 'https://api.hetrixtools.com/v3';
 
-/** Our machines are named after ducks and geese, and each has an address of its own: `teal.quack.host`. */
-const machineAddress = /^([a-z0-9-]+)\.quack\.host$/;
+/** An address of ours: a machine's, as `teal.quack.host`, or a site's, as `vault.quack.host`. */
+const ourAddress = /^([a-z0-9-]+)\.quack\.host$/;
 
 export type State = 'up' | 'down' | 'maintenance' | 'paused';
 
@@ -17,8 +17,8 @@ export type Check = {
   id: string;
   /** The public name set in HetrixTools. */
   name: string;
-  /** The machine the check is on, from its target, or null when the target is not one of ours. */
-  machine: string | null;
+  /** The name in its target's address, as `teal` for `teal.quack.host`, or null when the address is not ours. */
+  label: string | null;
   state: State;
   /** When the check last went up or down, in seconds. */
   since: number | null;
@@ -157,7 +157,7 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
       return monitors.map((monitor) => ({
         id: monitor.id,
         name: monitor.name,
-        machine: machineOf(monitor.target),
+        label: labelOf(monitor.target),
         state: stateOf(monitor),
         since: monitor.last_status_change || null,
       }));
@@ -174,8 +174,11 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
           date,
           uptime: day.uptime?.percentage ?? null,
           outages: day.uptime?.downtimes ?? 0,
+          // A heartbeat check has no response time, and HetrixTools gives it one of 0 from a single place.
           response: Object.fromEntries(
-            Object.entries(day.response_time ?? {}).map(([where, ms]) => [where, Math.round(ms)]),
+            Object.entries(day.response_time ?? {})
+              .filter(([, ms]) => ms > 0)
+              .map(([where, ms]) => [where, Math.round(ms)]),
           ),
         })),
         months: byKey(report.history ?? {}).map(([month, entry]) => ({
@@ -203,8 +206,8 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
 
 export type HetrixTools = ReturnType<typeof hetrixtools>;
 
-/** The machine a target is on: `teal` for `teal.quack.host`, `teal.quack.host:2022` or a URL to it. */
-export function machineOf(target: string | null): string | null {
+/** The name in a target's address: `teal` for `teal.quack.host`, `teal.quack.host:2022` or a URL to it. */
+export function labelOf(target: string | null): string | null {
   if (!target) return null;
   let host = target.trim().toLowerCase();
   if (host.includes('://')) {
@@ -215,7 +218,7 @@ export function machineOf(target: string | null): string | null {
     }
   }
   host = host.replace(/:\d+$/, '').replace(/\.$/, '');
-  return machineAddress.exec(host)?.[1] ?? null;
+  return ourAddress.exec(host)?.[1] ?? null;
 }
 
 function stateOf(monitor: RawMonitor): State {

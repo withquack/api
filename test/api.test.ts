@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { brotliDecompressSync } from 'node:zlib';
 import { app } from '../src/app.ts';
-import { hetrixtools, machineOf } from '../src/hetrixtools.ts';
+import { hetrixtools, labelOf } from '../src/hetrixtools.ts';
 import { loads, newrelic, step } from '../src/newrelic.ts';
 import type { ServiceStatus } from '../src/status.ts';
 
@@ -53,9 +53,9 @@ function upstream() {
               id: 'e8b1f3172d6e054d8bf49a3e03ed5358',
               name: 'QuackHost Service Status',
               type: 'uptime',
-              monitors: ['wings', 'sftp', 'plane', 'landing'],
+              monitors: ['teal', 'wings', 'sftp', 'vault', 'landing'],
               announcement_type: 'warning',
-              announcement_title: 'teal is restarting',
+              announcement_title: 'greylag is restarting',
               announcement_body: 'Back in five minutes.',
               announcement_affected: ['sftp'],
             },
@@ -64,19 +64,21 @@ function upstream() {
         });
       }
       if (path === '/uptime-monitors') {
-        // Two pages, to be sure every page is read.
+        // Two pages, to be sure every page is read. teal is checked as it is today, by a heartbeat named after it;
+        // greylag, a game node to come, by its two ports at its address.
         return pageNumber === 1
           ? json({
               monitors: [
-                monitor('wings', 'Wings', 'teal.quack.host', { port: 8080 }),
+                monitor('teal', 'teal', null, { type: 'heartbeat' }),
+                monitor('wings', 'Wings', 'greylag.quack.host', { port: 8080 }),
                 monitor('hidden', 'Not on the page', '198.51.100.9'),
               ],
               meta: page(1, 2),
             })
           : json({
               monitors: [
-                monitor('sftp', 'SFTP', 'Teal.quack.host', { port: 2022, uptime_status: 'down', monitor_status: 'maint' }),
-                monitor('plane', 'QuackPlane', 'https://plane.quack.host/up', { type: 'website' }),
+                monitor('sftp', 'SFTP', 'Greylag.quack.host', { port: 2022, uptime_status: 'down', monitor_status: 'maint' }),
+                monitor('vault', 'vault.quack.host', 'https://vault.quack.host/', { type: 'website' }),
                 monitor('landing', 'quack.host', 'https://quack.host', { type: 'website', uptime_status: 'down' }),
               ],
               meta: page(2, null),
@@ -88,7 +90,7 @@ function upstream() {
         return json({
           timezone: 'UTC+00:00',
           data: {
-            '2026-12-02': { uptime: { percentage: 100, downtimes: 0 }, response_time: { frankfurt: 21.6, warsaw: 30.2 } },
+            '2026-12-02': { uptime: { percentage: 100, downtimes: 0 }, response_time: { frankfurt: 21.6, warsaw: 30.2, new_york: 0 } },
             '2026-12-01': { uptime: { percentage: 99.3056, downtimes: 1 }, response_time: { frankfurt: 22.4 } },
           },
           summary: { uptime: { percentage: 99.9769, downtimes: 1 } },
@@ -122,16 +124,17 @@ function upstream() {
             account: {
               system: {
                 results: [
-                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'teal', hostname: 'teal', cpu: 12.345, memory: 40.04, disk: 3 },
-                  { beginTimeSeconds: from + 143 * step, endTimeSeconds: from + 144 * step, facet: 'teal', hostname: 'teal', cpu: 50, memory: 41, disk: null },
+                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'greylag', hostname: 'greylag', cpu: 12.345, memory: 40.04, disk: 3 },
+                  { beginTimeSeconds: from + 143 * step, endTimeSeconds: from + 144 * step, facet: 'greylag', hostname: 'greylag', cpu: 50, memory: 41, disk: null },
+                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'teal', hostname: 'teal', cpu: 2, memory: 30, disk: 1 },
                   { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'owners-laptop', hostname: 'owners-laptop', cpu: 5, memory: 5, disk: 5 },
                 ],
               },
               network: {
                 results: [
-                  { beginTimeSeconds: from, facet: ['teal', 'enp5s0'], received: 125000.4, sent: 250000 },
-                  { beginTimeSeconds: from, facet: ['teal', 'pelican0'], received: 1000, sent: 1000 },
-                  { beginTimeSeconds: from, facet: ['teal', 'tailscale0'], received: 20, sent: 20 },
+                  { beginTimeSeconds: from, facet: ['greylag', 'enp5s0'], received: 125000.4, sent: 250000 },
+                  { beginTimeSeconds: from, facet: ['greylag', 'pelican0'], received: 1000, sent: 1000 },
+                  { beginTimeSeconds: from, facet: ['greylag', 'tailscale0'], received: 20, sent: 20 },
                 ],
               },
             },
@@ -175,15 +178,15 @@ async function figures(base: string): Promise<ServiceStatus> {
   throw new Error('the figures never arrived');
 }
 
-test('a machine is the name in its address', () => {
-  assert.equal(machineOf('teal.quack.host'), 'teal');
-  assert.equal(machineOf('Teal.Quack.Host.'), 'teal');
-  assert.equal(machineOf('teal.quack.host:2022'), 'teal');
-  assert.equal(machineOf('https://plane.quack.host/up'), 'plane');
-  assert.equal(machineOf('https://quack.host'), null);
-  assert.equal(machineOf('203.0.113.7'), null);
-  assert.equal(machineOf('teal.example.com'), null);
-  assert.equal(machineOf(null), null);
+test('the name in an address of ours', () => {
+  assert.equal(labelOf('teal.quack.host'), 'teal');
+  assert.equal(labelOf('Teal.Quack.Host.'), 'teal');
+  assert.equal(labelOf('teal.quack.host:2022'), 'teal');
+  assert.equal(labelOf('https://vault.quack.host/'), 'vault');
+  assert.equal(labelOf('https://quack.host'), null);
+  assert.equal(labelOf('203.0.113.7'), null);
+  assert.equal(labelOf('teal.example.com'), null);
+  assert.equal(labelOf(null), null);
 });
 
 test('a machine’s network is its busiest interface, and its steps start where the window does', () => {
@@ -215,21 +218,23 @@ test('answers with every check on the status page, grouped by machine, with each
   assert.deepEqual(lines, []);
   assert.deepEqual(status.notice, {
     kind: 'warning',
-    title: 'teal is restarting',
+    title: 'greylag is restarting',
     body: 'Back in five minutes.',
-    affects: ['teal'],
+    affects: ['greylag'],
   });
   assert.deepEqual(
     status.machines.map((machine) => [machine.name, machine.state, machine.checks.map((check) => check.name)]),
     [
-      ['teal', 'maintenance', ['Wings', 'SFTP']],
-      ['plane', 'up', ['QuackPlane']],
+      ['teal', 'up', ['teal']],
+      ['greylag', 'maintenance', ['Wings', 'SFTP']],
+      ['vault.quack.host', 'up', ['vault.quack.host']],
       ['quack.host', 'down', ['quack.host']],
     ],
   );
 
-  const [teal, plane, landing] = status.machines;
-  const wings = teal!.checks[0]!;
+  const [teal, greylag, vault, landing] = status.machines;
+  assert.equal(teal!.load!.cpu[0], 2, 'teal’s check is named after it');
+  const wings = greylag!.checks[0]!;
   assert.equal(wings.uptime, 99.9769);
   assert.equal(wings.since, new Date((now - 3 * day) * 1000).toISOString().replace('.000', ''));
   assert.deepEqual(wings.days, [
@@ -248,16 +253,16 @@ test('answers with every check on the status page, grouped by machine, with each
     ],
     'newest first, and an outage still going has no end',
   );
-  assert.deepEqual(teal!.checks[1]!.outages, [], 'a 204 from HetrixTools is no outages');
+  assert.deepEqual(greylag!.checks[1]!.outages, [], 'a 204 from HetrixTools is no outages');
 
-  const load = teal!.load!;
+  const load = greylag!.load!;
   assert.equal(load.step, 600);
   assert.equal(load.cpu[0], 12.3);
   assert.equal(load.cpu[143], 50);
   assert.equal(load.disk[143], null);
   assert.equal(load.received[0], 125000);
   assert.equal(load.sent[0], 250000);
-  assert.equal(plane!.load, null, 'New Relic has no machine called plane');
+  assert.equal(vault!.load, null, 'vault.quack.host is a site, and New Relic has no machine called vault');
   assert.equal(landing!.load, null);
 
   // The status page's account ID came from the key, and the two pages of checks were both read.
@@ -271,7 +276,7 @@ test('never hands on an address, a target, a city or a check not on the status p
   service.start();
   await figures(base);
   const body = await (await fetch(`${base}/service-status`)).text();
-  for (const secret of ['203.0.113.7', '198.51.100.9', 'Helsinki', 'Hetzner', 'quack.host:', 'teal.quack.host', '/up', 'Not on the page', 'owners-laptop', 'enp5s0']) {
+  for (const secret of ['203.0.113.7', '198.51.100.9', 'Helsinki', 'Hetzner', 'quack.host:', 'greylag.quack.host', 'https://', 'Not on the page', 'owners-laptop', 'enp5s0']) {
     assert.ok(!body.includes(secret), `the answer contains ${secret}`);
   }
 });
@@ -301,7 +306,7 @@ test('speaks HTTP as a browser on quack.host needs', async (t) => {
   assert.equal(raw.headers['content-type'], 'application/json; charset=utf-8');
   const etag = raw.headers.etag!;
   const decoded = JSON.parse(brotliDecompressSync(Buffer.concat(chunks)).toString()) as ServiceStatus;
-  assert.equal(decoded.machines.length, 3);
+  assert.equal(decoded.machines.length, 4);
 
   const again = await fetch(`${base}/service-status`, { headers: { 'if-none-match': etag } });
   assert.equal(again.status, 304);
@@ -341,7 +346,8 @@ test('keeps the last good figures when a part fails, and says when they are from
   const later = await failures(12);
 
   assert.deepEqual(later, first, 'failed rounds change nothing');
-  assert.equal(first.machines.length, 3);
+  assert.equal(first.machines.length, 4);
+  assert.ok(first.machines[0]!.load, 'teal keeps its load while New Relic refuses');
   assert.ok(first.updated.state && first.updated.history && first.updated.load);
   assert.ok(lines.some((line) => /^state: HetrixTools \/\S+: 429, rate limited until \d{4}-/.test(line)), lines.join('\n'));
   assert.ok(lines.some((line) => line === 'load: New Relic: 429'), lines.join('\n'));

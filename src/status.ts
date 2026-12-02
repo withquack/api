@@ -1,6 +1,11 @@
 /**
  * The figures as last fetched, and what /service-status answers with: every check on HetrixTools' status page,
  * grouped by the machine it is on, each machine with its load from New Relic.
+ *
+ * A check is on a machine when New Relic has a host by the check's name (teal's check is called `teal`) or by the name
+ * in its target's address (a check on `greylag.quack.host:2022` is on `greylag`). New Relic's hosts are its last good
+ * answer, kept through its outages, so a machine's checks stay together. Any other check stands alone under its own
+ * name, as `vault.quack.host` does: a site, not a machine.
  */
 import type { Check, Notice, Outage, Report, State } from './hetrixtools.ts';
 import type { Load } from './newrelic.ts';
@@ -30,7 +35,7 @@ export type ServiceStatus = {
     affects: string[];
   } | null;
   machines: {
-    /** The machine's own name, as `teal`, or a check's public name when it is not on one of our machines. */
+    /** The machine's name, as `teal`, or a check's own name when it is on none of our machines. */
     name: string;
     /** Down if any of its checks is, otherwise in maintenance if any is, otherwise up if any is. */
     state: State;
@@ -52,12 +57,14 @@ export type ServiceStatus = {
 };
 
 export function build(figures: Figures): ServiceStatus {
-  const groups = new Map<string, { name: string; machine: boolean; checks: Check[] }>();
+  const hosts = figures.load?.machines ?? new Map<string, Load>();
+  const groups = new Map<string, { name: string; load: Load | null; checks: Check[] }>();
   for (const check of figures.state?.checks ?? []) {
-    const key = check.machine ? `machine ${check.machine}` : `check ${check.id}`;
+    const machine = [check.name.toLowerCase(), check.label].find((name) => name !== null && hosts.has(name)) ?? null;
+    const key = machine ? `machine ${machine}` : `check ${check.id}`;
     let group = groups.get(key);
     if (!group) {
-      group = { name: check.machine ?? check.name, machine: check.machine !== null, checks: [] };
+      group = { name: machine ?? check.name, load: machine ? hosts.get(machine)! : null, checks: [] };
       groups.set(key, group);
     }
     group.checks.push(check);
@@ -86,7 +93,7 @@ export function build(figures: Figures): ServiceStatus {
         .map((group) => group.name),
     },
     machines: [...groups.values()].map((group) => {
-      const load = group.machine ? figures.load?.machines.get(group.name) : undefined;
+      const load = group.load;
       return {
         name: group.name,
         state: worst(group.checks.map((check) => check.state)),
