@@ -171,7 +171,7 @@ async function started() {
   const service = app({
     hetrixtools: hetrixtools('hetrix-key', fetch),
     newrelic: newrelic('relic-key', 'us', 1234567, fetch),
-    origin: 'https://quack.host',
+    origins: ['https://quack.host', 'https://status.quack.host'],
     pause: 0,
     log: (line) => lines.push(line),
   });
@@ -347,6 +347,17 @@ test('speaks HTTP as a browser on quack.host needs', async (t) => {
   const again = await fetch(`${base}/service-status`, { headers: { 'if-none-match': etag } });
   assert.equal(again.status, 304);
 
+  // status.quack.host shows the same page, so its pages may read the figures too; any other site's may not.
+  const asking = (origin: string) =>
+    new Promise<IncomingMessage>((resolve) => get(`${base}/service-status`, { headers: { origin } }, resolve));
+  const status = await asking('https://status.quack.host');
+  status.resume();
+  assert.equal(status.headers['access-control-allow-origin'], 'https://status.quack.host');
+  assert.match(String(status.headers.vary), /\borigin\b/);
+  const other = await asking('https://example.com');
+  other.resume();
+  assert.equal(other.headers['access-control-allow-origin'], 'https://quack.host');
+
   assert.equal((await fetch(`${base}/service-status`, { method: 'POST' })).status, 405);
   assert.equal((await fetch(`${base}/`)).status, 404);
 });
@@ -360,7 +371,7 @@ test('keeps the last good figures when a part fails, and says when they are from
   const service = app({
     hetrixtools: hetrixtools('hetrix-key', flaky),
     newrelic: newrelic('relic-key', 'us', 1234567, flaky),
-    origin: 'https://quack.host',
+    origins: ['https://quack.host', 'https://status.quack.host'],
     pause: 0,
     every: { state: 20, history: 20, load: 20 },
     log: (line) => lines.push(line),

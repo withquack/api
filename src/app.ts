@@ -19,8 +19,8 @@ export type Options = {
   /** HetrixTools' ID for the status page; needed only when the account has more than one. */
   statusPage?: string;
   newrelic: NewRelic;
-  /** The one site whose pages may read the figures. */
-  origin: string;
+  /** The sites whose pages may read the figures: quack.host, and status.quack.host, which shows the same page. */
+  origins: string[];
   /** How often each part is fetched, in milliseconds. */
   every?: { state: number; history: number; load: number };
   /**
@@ -36,7 +36,7 @@ type Answer = { body: Buffer; br: Buffer; gzip: Buffer; etag: string };
 const minute = 60_000;
 
 export function app(options: Options) {
-  const { hetrixtools, newrelic, origin } = options;
+  const { hetrixtools, newrelic, origins } = options;
   const every = options.every ?? { state: minute, history: 10 * minute, load: 10 * minute };
   const pause = options.pause ?? 5000;
   const log = options.log ?? ((line: string) => console.log(line));
@@ -126,7 +126,7 @@ export function app(options: Options) {
       // Fly's check, and what a blue-green deploy waits for: a new version takes requests once it has figures.
       plain(response, ready() ? 200 : 503, ready() ? 'up\n' : 'no figures yet\n');
     } else if (path === '/service-status') {
-      serve(request.headers, response, ready(), origin);
+      serve(request.headers, response, ready(), origins);
     } else {
       plain(response, 404, 'not found\n');
     }
@@ -159,9 +159,13 @@ function serve(
   headers: Record<string, string | string[] | undefined>,
   response: ServerResponse,
   answer: Answer | null,
-  origin: string,
+  origins: string[],
 ) {
-  const common = { 'access-control-allow-origin': origin, 'cache-control': 'no-cache', vary: 'accept-encoding' };
+  // A page on one of our sites is told its own site may read the figures; anyone else is told the first, and the
+  // browser keeps the figures from them.
+  const asking = String(headers.origin ?? '');
+  const origin = origins.includes(asking) ? asking : (origins[0] ?? '');
+  const common = { 'access-control-allow-origin': origin, 'cache-control': 'no-cache', vary: 'origin, accept-encoding' };
   if (!answer) {
     plain(response, 503, 'no figures yet\n', { ...common, 'retry-after': '60' });
     return;

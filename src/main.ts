@@ -26,7 +26,7 @@ const service = app({
   hetrixtools: hetrixtools(env.HETRIXTOOLS_API_KEY!.trim()),
   statusPage: env.HETRIXTOOLS_STATUS_PAGE?.trim() || undefined,
   newrelic: newrelic(env.NEW_RELIC_API_KEY!.trim(), region, account),
-  origin: env.ORIGIN?.trim() || 'https://quack.host',
+  origins: (env.ORIGINS ?? 'https://quack.host https://status.quack.host').split(/[\s,]+/).filter(Boolean),
 });
 
 const port = Number(env.PORT ?? 8080);
