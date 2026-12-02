@@ -114,7 +114,6 @@ function upstream() {
     if (url.host === 'api.newrelic.com') {
       assert.equal(new Headers(init?.headers).get('api-key'), 'relic-key');
       const { query, variables } = JSON.parse(String(init?.body));
-      if (query.includes('accounts')) return json({ data: { actor: { accounts: [{ id: 1234567, name: 'QuackHost' }] } } });
       assert.equal(variables.account, 1234567);
       assert.match(variables.system, /FROM SystemSample FACET hostname SINCE \d+ UNTIL \d+ TIMESERIES 10 minutes/);
       const from = Number(/SINCE (\d+)/.exec(variables.system)![1]) / 1000;
@@ -154,7 +153,7 @@ async function started() {
   const lines: string[] = [];
   const service = app({
     hetrixtools: hetrixtools('hetrix-key', fetch),
-    newrelic: newrelic('relic-key', 'us', undefined, fetch),
+    newrelic: newrelic('relic-key', 'us', 1234567, fetch),
     origin: 'https://quack.host',
     pause: 0,
     log: (line) => lines.push(line),
@@ -265,9 +264,9 @@ test('answers with every check on the status page, grouped by machine, with each
   assert.equal(vault!.load, null, 'vault.quack.host is a site, and New Relic has no machine called vault');
   assert.equal(landing!.load, null);
 
-  // The status page's account ID came from the key, and the two pages of checks were both read.
+  // Both pages of checks were read, and New Relic was asked once.
   assert.ok(calls.some((call) => call.includes('/uptime-monitors?per_page=200&page=2')));
-  assert.equal(calls.filter((call) => call.startsWith('POST api.newrelic.com')).length, 2);
+  assert.equal(calls.filter((call) => call.startsWith('POST api.newrelic.com')).length, 1);
 });
 
 test('never hands on an address, a target, a city or a check not on the status page', async (t) => {

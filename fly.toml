@@ -3,8 +3,8 @@
 # machine, always running, with nothing on disk, so a deploy can be blue-green.
 #
 # Set up once with setup.sh. Then connect this repo in the dashboard (quack-api > Deployments), which deploys every
-# push to main. HETRIXTOOLS_STATUS_PAGE and NEW_RELIC_ACCOUNT_ID are needed only if a key reaches more than one status
-# page or account; the log then lists them.
+# push to main. HETRIXTOOLS_STATUS_PAGE is needed only if HetrixTools ever has more than one status page of checks; the
+# log then lists them.
 app = "quack-api"
 primary_region = "arn"
 kill_signal = "SIGTERM"
@@ -14,6 +14,7 @@ kill_timeout = 10
   strategy = "bluegreen" # the new version takes requests only once /up says it has figures
 
 [env]
+  NEW_RELIC_ACCOUNT_ID = "5474261"
   NEW_RELIC_REGION = "us" # "eu" if the account is at one.eu.newrelic.com
 
 [http_service]

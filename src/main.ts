@@ -19,8 +19,8 @@ if (missing.length) fail(`${missing.join(' and ')} not set: on Fly.io they go in
 const region = (env.NEW_RELIC_REGION ?? 'us').trim().toLowerCase();
 if (region !== 'us' && region !== 'eu') fail(`NEW_RELIC_REGION is ${region}; it is us or eu`);
 
-const account = env.NEW_RELIC_ACCOUNT_ID?.trim() ? Number(env.NEW_RELIC_ACCOUNT_ID) : undefined;
-if (account !== undefined && !Number.isInteger(account)) fail('NEW_RELIC_ACCOUNT_ID is not a number');
+const account = Number(env.NEW_RELIC_ACCOUNT_ID);
+if (!Number.isInteger(account) || account <= 0) fail('NEW_RELIC_ACCOUNT_ID is not an account ID; it is in fly.toml');
 
 const service = app({
   hetrixtools: hetrixtools(env.HETRIXTOOLS_API_KEY!.trim()),

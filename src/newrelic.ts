@@ -42,12 +42,7 @@ const query = `query ($account: Int!, $system: Nrql!, $network: Nrql!) {
   }
 }`;
 
-export function newrelic(
-  key: string,
-  region: Region,
-  account: number | undefined,
-  fetch: typeof globalThis.fetch = globalThis.fetch,
-) {
+export function newrelic(key: string, region: Region, account: number, fetch: typeof globalThis.fetch = globalThis.fetch) {
   async function ask<T>(graphql: string, variables: Record<string, unknown> = {}): Promise<T> {
     const response = await fetch(endpoints[region], {
       method: 'POST',
@@ -63,19 +58,6 @@ export function newrelic(
     return body.data;
   }
 
-  /** The account to read, found from the key when it reaches only one. */
-  async function accountId(): Promise<number> {
-    if (account) return account;
-    const data = await ask<{ actor: { accounts: { id: number; name: string }[] } }>('{ actor { accounts { id name } } }');
-    const accounts = data.actor.accounts;
-    if (accounts.length !== 1) {
-      const found = accounts.map((each) => `${each.id} (${each.name})`).join(', ') || 'none';
-      throw new Error(`New Relic: the key reaches ${accounts.length} accounts, so NEW_RELIC_ACCOUNT_ID has to name one: ${found}`);
-    }
-    account = accounts[0]!.id;
-    return account;
-  }
-
   return {
     /** Every machine's last 24 hours, by hostname. */
     async load(now = Date.now()): Promise<Map<string, Load>> {
@@ -86,7 +68,7 @@ export function newrelic(
       const data = await ask<{ actor: { account: { system: { results: Row[] }; network: { results: Row[] } } } }>(
         query,
         {
-          account: await accountId(),
+          account,
           system: `SELECT average(cpuPercent) AS cpu, average(memoryUsedPercent) AS memory, average(diskUtilizationPercent) AS disk FROM SystemSample FACET hostname ${window}`,
           network: `SELECT average(receiveBytesPerSecond) AS received, average(transmitBytesPerSecond) AS sent FROM NetworkSample FACET hostname, interfaceName ${window}`,
         },
