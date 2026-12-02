@@ -55,7 +55,7 @@ function upstream() {
               type: 'uptime',
               monitors: ['wings', 'sftp', 'plane', 'landing'],
               announcement_type: 'warning',
-              announcement_title: 'mallard is restarting',
+              announcement_title: 'teal is restarting',
               announcement_body: 'Back in five minutes.',
               announcement_affected: ['sftp'],
             },
@@ -68,14 +68,14 @@ function upstream() {
         return pageNumber === 1
           ? json({
               monitors: [
-                monitor('wings', 'Wings', 'mallard.quack.host', { port: 8080 }),
+                monitor('wings', 'Wings', 'teal.quack.host', { port: 8080 }),
                 monitor('hidden', 'Not on the page', '198.51.100.9'),
               ],
               meta: page(1, 2),
             })
           : json({
               monitors: [
-                monitor('sftp', 'SFTP', 'Mallard.quack.host', { port: 2022, uptime_status: 'down', monitor_status: 'maint' }),
+                monitor('sftp', 'SFTP', 'Teal.quack.host', { port: 2022, uptime_status: 'down', monitor_status: 'maint' }),
                 monitor('plane', 'QuackPlane', 'https://plane.quack.host/up', { type: 'website' }),
                 monitor('landing', 'quack.host', 'https://quack.host', { type: 'website', uptime_status: 'down' }),
               ],
@@ -122,16 +122,16 @@ function upstream() {
             account: {
               system: {
                 results: [
-                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'mallard', hostname: 'mallard', cpu: 12.345, memory: 40.04, disk: 3 },
-                  { beginTimeSeconds: from + 143 * step, endTimeSeconds: from + 144 * step, facet: 'mallard', hostname: 'mallard', cpu: 50, memory: 41, disk: null },
+                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'teal', hostname: 'teal', cpu: 12.345, memory: 40.04, disk: 3 },
+                  { beginTimeSeconds: from + 143 * step, endTimeSeconds: from + 144 * step, facet: 'teal', hostname: 'teal', cpu: 50, memory: 41, disk: null },
                   { beginTimeSeconds: from, endTimeSeconds: from + step, facet: 'owners-laptop', hostname: 'owners-laptop', cpu: 5, memory: 5, disk: 5 },
                 ],
               },
               network: {
                 results: [
-                  { beginTimeSeconds: from, facet: ['mallard', 'enp5s0'], received: 125000.4, sent: 250000 },
-                  { beginTimeSeconds: from, facet: ['mallard', 'pelican0'], received: 1000, sent: 1000 },
-                  { beginTimeSeconds: from, facet: ['mallard', 'tailscale0'], received: 20, sent: 20 },
+                  { beginTimeSeconds: from, facet: ['teal', 'enp5s0'], received: 125000.4, sent: 250000 },
+                  { beginTimeSeconds: from, facet: ['teal', 'pelican0'], received: 1000, sent: 1000 },
+                  { beginTimeSeconds: from, facet: ['teal', 'tailscale0'], received: 20, sent: 20 },
                 ],
               },
             },
@@ -176,13 +176,13 @@ async function figures(base: string): Promise<ServiceStatus> {
 }
 
 test('a machine is the name in its address', () => {
-  assert.equal(machineOf('mallard.quack.host'), 'mallard');
-  assert.equal(machineOf('Mallard.Quack.Host.'), 'mallard');
-  assert.equal(machineOf('mallard.quack.host:2022'), 'mallard');
+  assert.equal(machineOf('teal.quack.host'), 'teal');
+  assert.equal(machineOf('Teal.Quack.Host.'), 'teal');
+  assert.equal(machineOf('teal.quack.host:2022'), 'teal');
   assert.equal(machineOf('https://plane.quack.host/up'), 'plane');
   assert.equal(machineOf('https://quack.host'), null);
   assert.equal(machineOf('203.0.113.7'), null);
-  assert.equal(machineOf('mallard.example.com'), null);
+  assert.equal(machineOf('teal.example.com'), null);
   assert.equal(machineOf(null), null);
 });
 
@@ -215,21 +215,21 @@ test('answers with every check on the status page, grouped by machine, with each
   assert.deepEqual(lines, []);
   assert.deepEqual(status.notice, {
     kind: 'warning',
-    title: 'mallard is restarting',
+    title: 'teal is restarting',
     body: 'Back in five minutes.',
-    affects: ['mallard'],
+    affects: ['teal'],
   });
   assert.deepEqual(
     status.machines.map((machine) => [machine.name, machine.state, machine.checks.map((check) => check.name)]),
     [
-      ['mallard', 'maintenance', ['Wings', 'SFTP']],
+      ['teal', 'maintenance', ['Wings', 'SFTP']],
       ['plane', 'up', ['QuackPlane']],
       ['quack.host', 'down', ['quack.host']],
     ],
   );
 
-  const [mallard, plane, landing] = status.machines;
-  const wings = mallard!.checks[0]!;
+  const [teal, plane, landing] = status.machines;
+  const wings = teal!.checks[0]!;
   assert.equal(wings.uptime, 99.9769);
   assert.equal(wings.since, new Date((now - 3 * day) * 1000).toISOString().replace('.000', ''));
   assert.deepEqual(wings.days, [
@@ -248,9 +248,9 @@ test('answers with every check on the status page, grouped by machine, with each
     ],
     'newest first, and an outage still going has no end',
   );
-  assert.deepEqual(mallard!.checks[1]!.outages, [], 'a 204 from HetrixTools is no outages');
+  assert.deepEqual(teal!.checks[1]!.outages, [], 'a 204 from HetrixTools is no outages');
 
-  const load = mallard!.load!;
+  const load = teal!.load!;
   assert.equal(load.step, 600);
   assert.equal(load.cpu[0], 12.3);
   assert.equal(load.cpu[143], 50);
@@ -271,7 +271,7 @@ test('never hands on an address, a target, a city or a check not on the status p
   service.start();
   await figures(base);
   const body = await (await fetch(`${base}/service-status`)).text();
-  for (const secret of ['203.0.113.7', '198.51.100.9', 'Helsinki', 'Hetzner', 'quack.host:', 'mallard.quack.host', '/up', 'Not on the page', 'owners-laptop', 'enp5s0']) {
+  for (const secret of ['203.0.113.7', '198.51.100.9', 'Helsinki', 'Hetzner', 'quack.host:', 'teal.quack.host', '/up', 'Not on the page', 'owners-laptop', 'enp5s0']) {
     assert.ok(!body.includes(secret), `the answer contains ${secret}`);
   }
 });

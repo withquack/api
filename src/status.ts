@@ -30,7 +30,7 @@ export type ServiceStatus = {
     affects: string[];
   } | null;
   machines: {
-    /** The machine's own name, as `mallard`, or a check's public name when it is not on one of our machines. */
+    /** The machine's own name, as `teal`, or a check's public name when it is not on one of our machines. */
     name: string;
     /** Down if any of its checks is, otherwise in maintenance if any is, otherwise up if any is. */
     state: State;

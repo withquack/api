@@ -8,7 +8,7 @@
 
 const base = 'https://api.hetrixtools.com/v3';
 
-/** Our machines are named after ducks and geese, and each has an address of its own: `mallard.quack.host`. */
+/** Our machines are named after ducks and geese, and each has an address of its own: `teal.quack.host`. */
 const machineAddress = /^([a-z0-9-]+)\.quack\.host$/;
 
 export type State = 'up' | 'down' | 'maintenance' | 'paused';
@@ -203,7 +203,7 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
 
 export type HetrixTools = ReturnType<typeof hetrixtools>;
 
-/** The machine a target is on: `mallard` for `mallard.quack.host`, `mallard.quack.host:2022` or a URL to it. */
+/** The machine a target is on: `teal` for `teal.quack.host`, `teal.quack.host:2022` or a URL to it. */
 export function machineOf(target: string | null): string | null {
   if (!target) return null;
   let host = target.trim().toLowerCase();
