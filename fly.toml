@@ -6,7 +6,7 @@
 # push to main. HETRIXTOOLS_STATUS_PAGE is needed only if HetrixTools ever has more than one status page of checks; the
 # log then lists them.
 app = "quack-api"
-primary_region = "arn"
+primary_region = "iad"
 kill_signal = "SIGTERM"
 kill_timeout = 10
 
