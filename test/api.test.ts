@@ -116,6 +116,7 @@ function upstream() {
       const { query, variables } = JSON.parse(String(init?.body));
       assert.equal(variables.account, 1234567);
       assert.match(variables.system, /FROM SystemSample FACET hostname SINCE \d+ UNTIL \d+ TIMESERIES 10 minutes/);
+      assert.match(variables.systemHour, /FROM SystemSample FACET hostname SINCE \d+ UNTIL \d+ TIMESERIES 10 minutes/);
       const from = Number(/SINCE (\d+)/.exec(variables.system)![1]) / 1000;
       return json({
         data: {
@@ -136,6 +137,11 @@ function upstream() {
                   { beginTimeSeconds: from, facet: ['greylag', 'tailscale0'], received: 20, sent: 20 },
                 ],
               },
+              // As New Relic answers: the day's newest step is empty, and the last hour has it.
+              systemHour: {
+                results: [{ beginTimeSeconds: from + 143 * step, facet: 'greylag', hostname: 'greylag', cpu: null, memory: null, disk: 7 }],
+              },
+              networkHour: { results: [] },
             },
           },
         },
@@ -258,7 +264,7 @@ test('answers with every check on the status page, grouped by machine, with each
   assert.equal(load.step, 600);
   assert.equal(load.cpu[0], 12.3);
   assert.equal(load.cpu[143], 50);
-  assert.equal(load.disk[143], null);
+  assert.equal(load.disk[143], 7, 'the hour fills the day’s empty newest step');
   assert.equal(load.received[0], 125000);
   assert.equal(load.sent[0], 250000);
   assert.equal(vault!.load, null, 'vault.quack.host is a site, and New Relic has no machine called vault');

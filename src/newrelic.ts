@@ -33,11 +33,19 @@ export type Load = {
 
 type Row = { beginTimeSeconds: number; facet: string | string[] } & Record<string, unknown>;
 
-const query = `query ($account: Int!, $system: Nrql!, $network: Nrql!) {
+type Results = { results: Row[] };
+
+/**
+ * Asked for a whole day, New Relic leaves the newest step empty for some minutes after it ends; asked for the last
+ * hour, it has it. So the last hour is asked for again, in the same request, and fills in what the day lacks.
+ */
+const query = `query ($account: Int!, $system: Nrql!, $network: Nrql!, $systemHour: Nrql!, $networkHour: Nrql!) {
   actor {
     account(id: $account) {
       system: nrql(query: $system) { results }
       network: nrql(query: $network) { results }
+      systemHour: nrql(query: $systemHour) { results }
+      networkHour: nrql(query: $networkHour) { results }
     }
   }
 }`;
@@ -64,16 +72,25 @@ export function newrelic(key: string, region: Region, account: number, fetch: ty
       // Whole steps only, ending a minute ago, so the last one has every sample the agents sent in it.
       const until = Math.floor((now / 1000 - 60) / step) * step;
       const from = until - steps * step;
-      const window = `SINCE ${from * 1000} UNTIL ${until * 1000} TIMESERIES ${step / 60} minutes LIMIT 100`;
-      const data = await ask<{ actor: { account: { system: { results: Row[] }; network: { results: Row[] } } } }>(
-        query,
-        {
-          account,
-          system: `SELECT average(cpuPercent) AS cpu, average(memoryUsedPercent) AS memory, average(diskUtilizationPercent) AS disk FROM SystemSample FACET hostname ${window}`,
-          network: `SELECT average(receiveBytesPerSecond) AS received, average(transmitBytesPerSecond) AS sent FROM NetworkSample FACET hostname, interfaceName ${window}`,
-        },
+      const since = (start: number) => `SINCE ${start * 1000} UNTIL ${until * 1000} TIMESERIES ${step / 60} minutes LIMIT 100`;
+      const system = `SELECT average(cpuPercent) AS cpu, average(memoryUsedPercent) AS memory, average(diskUtilizationPercent) AS disk FROM SystemSample FACET hostname`;
+      const network = `SELECT average(receiveBytesPerSecond) AS received, average(transmitBytesPerSecond) AS sent FROM NetworkSample FACET hostname, interfaceName`;
+      const hour = until - 60 * 60;
+      const data = await ask<{
+        actor: { account: { system: Results; network: Results; systemHour: Results; networkHour: Results } };
+      }>(query, {
+        account,
+        system: `${system} ${since(from)}`,
+        network: `${network} ${since(from)}`,
+        systemHour: `${system} ${since(hour)}`,
+        networkHour: `${network} ${since(hour)}`,
+      });
+      const answer = data.actor.account;
+      return loads(
+        [...answer.system.results, ...answer.systemHour.results],
+        [...answer.network.results, ...answer.networkHour.results],
+        from,
       );
-      return loads(data.actor.account.system.results, data.actor.account.network.results, from);
     },
   };
 }
@@ -81,7 +98,8 @@ export function newrelic(key: string, region: Region, account: number, fetch: ty
 export type NewRelic = ReturnType<typeof newrelic>;
 
 /**
- * Rows from the two queries, one per machine (and network interface) and step, as each machine's series.
+ * Rows from the queries, one per machine (and network interface) and step, as each machine's series. A step that
+ * comes twice keeps the figure it has, so the hour's rows fill the day's empty steps.
  *
  * A machine's network is that of its busiest interface over the day, which is the one to the internet: Docker's
  * bridges and Tailscale's interface carry traffic that also crosses it, so adding them up would count it twice.
@@ -110,9 +128,9 @@ export function loads(system: Row[], network: Row[], from: number): Map<string, 
     const index = at(row);
     if (!inRange(index)) continue;
     const load = machine(hostOf(row));
-    load.cpu[index] = value(row, 'cpu', 1);
-    load.memory[index] = value(row, 'memory', 1);
-    load.disk[index] = value(row, 'disk', 1);
+    load.cpu[index] = value(row, 'cpu', 1) ?? load.cpu[index] ?? null;
+    load.memory[index] = value(row, 'memory', 1) ?? load.memory[index] ?? null;
+    load.disk[index] = value(row, 'disk', 1) ?? load.disk[index] ?? null;
   }
 
   const interfaces = new Map<string, Map<string, { total: number; rows: Row[] }>>();
@@ -132,8 +150,8 @@ export function loads(system: Row[], network: Row[], from: number): Map<string, 
     for (const row of busiest.rows) {
       const index = at(row);
       if (!inRange(index)) continue;
-      load.received[index] = value(row, 'received', 0);
-      load.sent[index] = value(row, 'sent', 0);
+      load.received[index] = value(row, 'received', 0) ?? load.received[index] ?? null;
+      load.sent[index] = value(row, 'sent', 0) ?? load.sent[index] ?? null;
     }
   }
 
