@@ -277,10 +277,6 @@ test('answers with every check on the status page, grouped by machine, with each
     { date: '2026-12-01', uptime: 99.3056, outages: 1, response: { frankfurt: 22 } },
     { date: '2026-12-02', uptime: 100, outages: 0, response: { frankfurt: 22, warsaw: 30 } },
   ]);
-  assert.deepEqual(wings.months, [
-    { month: '2026-11', uptime: 100 },
-    { month: '2026-12', uptime: 99.9 },
-  ]);
   assert.deepEqual(
     wings.outages.map((outage) => [outage.end === null, outage.maintenance]),
     [

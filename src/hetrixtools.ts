@@ -43,8 +43,6 @@ export type Report = {
   uptime: number | null;
   /** Oldest first. */
   days: { date: string; uptime: number | null; outages: number; response: Record<string, number> }[];
-  /** Oldest first, this month included. */
-  months: { month: string; uptime: number | null }[];
 };
 
 export type Outage = { start: number; end: number | null; maintenance: boolean };
@@ -74,7 +72,6 @@ type RawUptime = { percentage?: number; downtimes?: number };
 type RawReport = {
   data?: Record<string, { uptime?: RawUptime; response_time?: Record<string, number> }>;
   summary?: { uptime?: RawUptime };
-  history?: Record<string, { uptime?: RawUptime }>;
 };
 
 type RawDowntime = { start: number; end?: number | null; maintenance?: boolean };
@@ -163,7 +160,7 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
       }));
     },
 
-    /** A check's last 30 days, day by day, and every month before. */
+    /** A check's last 30 days, day by day. */
     async report(id: string): Promise<Report> {
       const report = (await get<RawReport>(`/uptime-monitors/${id}/report`, { days: 30 })) ?? {};
       const byKey = <T>(entries: Record<string, T>) =>
@@ -180,10 +177,6 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
               .filter(([, ms]) => ms > 0)
               .map(([where, ms]) => [where, Math.round(ms)]),
           ),
-        })),
-        months: byKey(report.history ?? {}).map(([month, entry]) => ({
-          month,
-          uptime: entry.uptime?.percentage ?? null,
         })),
       };
     },

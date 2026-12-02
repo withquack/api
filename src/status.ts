@@ -47,7 +47,6 @@ export type ServiceStatus = {
       /** Over the last 30 days, maintenance not counted. */
       uptime: number | null;
       days: Report['days'];
-      months: Report['months'];
       /** The last 30 days', newest first. */
       outages: { start: string; end: string | null; maintenance: boolean }[];
     }[];
@@ -105,7 +104,6 @@ export function build(figures: Figures): ServiceStatus {
             since: iso(check.since),
             uptime: history?.report.uptime ?? null,
             days: history?.report.days ?? [],
-            months: history?.report.months ?? [],
             outages: (history?.outages ?? []).map((outage) => ({
               start: iso(outage.start)!,
               end: iso(outage.end),
