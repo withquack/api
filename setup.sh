@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # One-time setup. Then connect this repo in the Fly dashboard (quack-api > Deployments) to deploy on push.
 #
-# Both keys may only read. In HetrixTools, a key limited to the API calls v3 Uptime Monitors, v3 Uptime Report,
-# v3 Downtimes and v3 Status Pages. In New Relic, the user key of a user with the Read only role.
+# In HetrixTools, a key that may only read, limited to the API calls v3 Uptime Monitors, v3 Uptime Report, v3 Downtimes
+# and v3 Status Pages. In New Relic, the user key of quack-api, a basic user in the User group: the free plan has no
+# Read only role.
 set -euo pipefail
 fly apps create quack-api --org quackhost
 read -rsp 'HetrixTools API key: ' hetrixtools && echo

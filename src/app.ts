@@ -88,6 +88,8 @@ export function app(options: Options) {
     const timer = setTimeout(async () => {
       timers.delete(timer);
       waiting = null;
+      // Figures that came while the last call was out found nothing built yet, and waited too.
+      if (rows === built) return;
       try {
         await rebuild();
         built = rows;

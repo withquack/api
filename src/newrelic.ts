@@ -1,6 +1,7 @@
 /**
- * New Relic's NerdGraph, read with the key of a user with the Read only role: each machine's processor, memory, disk
- * and network over the last 24 hours, in ten-minute steps, from what its infrastructure agent sends.
+ * New Relic's NerdGraph, read with the key of quack-api, a basic user in the User group (the free plan has no Read only
+ * role): each machine's processor, memory, disk and network over the last 24 hours, in ten-minute steps, from what its
+ * infrastructure agent sends.
  *
  * Docs: https://docs.newrelic.com/docs/apis/nerdgraph/examples/nerdgraph-nrql-tutorial/
  */

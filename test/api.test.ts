@@ -413,7 +413,9 @@ test('asks for status.quack.host to be built again once its machines have held, 
     for (const page of body.status_pages) page.monitors = page.monitors.filter((id: string) => id !== 'landing');
     return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   };
-  // Cloudflare refuses the first time, as when it is down.
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  // Cloudflare refuses the first time, as when it is down. Each call takes as long as three rounds of states, and the
+  // states go on meanwhile, as they would while Cloudflare answers.
   let refusals = 1;
   const lines: string[] = [];
   const service = app({
@@ -424,6 +426,7 @@ test('asks for status.quack.host to be built again once its machines have held, 
     every: { state: 20, history: 60_000, load: 60_000 },
     settle: 200,
     rebuild: async () => {
+      await wait(60);
       if (refusals-- > 0) throw new Error('Cloudflare Pages: 500');
     },
     log: (line) => lines.push(line),
@@ -434,7 +437,6 @@ test('asks for status.quack.host to be built again once its machines have held, 
     for (let tries = 0; tries < 300 && !done(); tries++) await new Promise((resolve) => setTimeout(resolve, 10));
     assert.ok(done(), lines.join('\n'));
   };
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   service.start();
   await until(() => builds().length === 1);
