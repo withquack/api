@@ -22,11 +22,22 @@ if (region !== 'us' && region !== 'eu') fail(`NEW_RELIC_REGION is ${region}; it 
 const account = Number(env.NEW_RELIC_ACCOUNT_ID);
 if (!Number.isInteger(account) || account <= 0) fail('NEW_RELIC_ACCOUNT_ID is not an account ID; it is in fly.toml');
 
+// Cloudflare Pages' deploy hook for status.quack.host, from its project's settings (Builds > Deploy hooks).
+const hook = env.STATUS_DEPLOY_HOOK?.trim();
+if (!hook) console.log('STATUS_DEPLOY_HOOK not set: status.quack.host will not be built again when the machines change');
+
+/** Starts a build of status.quack.host's main branch. */
+async function deploy(url: string) {
+  const response = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`Cloudflare Pages: ${response.status}`);
+}
+
 const service = app({
   hetrixtools: hetrixtools(env.HETRIXTOOLS_API_KEY!.trim()),
   statusPage: env.HETRIXTOOLS_STATUS_PAGE?.trim() || undefined,
   newrelic: newrelic(env.NEW_RELIC_API_KEY!.trim(), region, account),
-  origins: (env.ORIGINS ?? 'https://quack.host https://status.quack.host').split(/[\s,]+/).filter(Boolean),
+  origins: (env.ORIGINS ?? 'https://status.quack.host').split(/[\s,]+/).filter(Boolean),
+  rebuild: hook ? () => deploy(hook) : undefined,
 });
 
 const port = Number(env.PORT ?? 8080);

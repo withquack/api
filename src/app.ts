@@ -5,6 +5,9 @@
  * - Each check's state, and the status page's notice, every minute.
  * - Each check's report and outages every ten minutes, one call at a time.
  * - Each machine's load every ten minutes.
+ *
+ * status.quack.host draws a row for each machine when it is built, so the page holds still when the figures arrive.
+ * When the machines' names change, the API asks Cloudflare Pages to build it again.
  */
 import { createHash } from 'node:crypto';
 import { createServer, type ServerResponse } from 'node:http';
@@ -19,8 +22,16 @@ export type Options = {
   /** HetrixTools' ID for the status page; needed only when the account has more than one. */
   statusPage?: string;
   newrelic: NewRelic;
-  /** The sites whose pages may read the figures: quack.host, and status.quack.host, which shows the same page. */
+  /** The sites whose pages may read the figures: status.quack.host, which is Service Status. */
   origins: string[];
+  /**
+   * Asks for status.quack.host to be built again, so its rows are the machines the figures fill. Called once the
+   * first figures are in, and again whenever the machines' names change, each time once the names have held for
+   * `settle`. Without it, the page is built only when its repository changes.
+   */
+  rebuild?: () => Promise<void>;
+  /** How long the machines' names must hold before `rebuild` is called, in milliseconds: two rounds of states. */
+  settle?: number;
   /** How often each part is fetched, in milliseconds. */
   every?: { state: number; history: number; load: number };
   /**
@@ -45,7 +56,9 @@ export function app(options: Options) {
   const figures: Figures = { state: null, history: new Map(), load: null };
   let answer: Answer | null = null;
   const publish = () => {
-    answer = encode(build(figures));
+    const status = build(figures);
+    answer = encode(status);
+    if (ready()) watchRows(status.machines.map((machine) => machine.name));
   };
   // New Relic's hosts say which checks are on a machine, so the first answer waits for New Relic's first, or its
   // failure: otherwise a page could see teal for a moment without its load.
@@ -54,6 +67,39 @@ export function app(options: Options) {
 
   const stopping = new AbortController();
   const timers = new Set<NodeJS.Timeout>();
+
+  // The machines status.quack.host was last built with, by name in order, and the ones waiting to be, if any. A
+  // list that changes again before it has held for `settle` waits again, so a moment's difference builds nothing.
+  const settle = options.settle ?? 2 * minute;
+  let built: string | null = null;
+  let waiting: { rows: string; timer: NodeJS.Timeout } | null = null;
+
+  function watchRows(names: string[]) {
+    const { rebuild } = options;
+    if (!rebuild || stopping.signal.aborted) return;
+    const rows = JSON.stringify(names);
+    if (waiting && waiting.rows === rows) return;
+    if (waiting) {
+      clearTimeout(waiting.timer);
+      timers.delete(waiting.timer);
+      waiting = null;
+    }
+    if (rows === built) return;
+    const timer = setTimeout(async () => {
+      timers.delete(timer);
+      waiting = null;
+      try {
+        await rebuild();
+        built = rows;
+        log(`asked for status.quack.host to be built again, with ${names.join(', ')}`);
+      } catch (error) {
+        // Asked again with the next figures, within a minute and `settle`.
+        log(`rebuild: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }, settle);
+    timers.add(timer);
+    waiting = { rows, timer };
+  }
 
   /** Runs a task now and then every `ms` from when it last started, logging what goes wrong. */
   function repeat(name: string, ms: number, task: () => Promise<void>) {

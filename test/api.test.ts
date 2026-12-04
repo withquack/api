@@ -171,7 +171,7 @@ async function started() {
   const service = app({
     hetrixtools: hetrixtools('hetrix-key', fetch),
     newrelic: newrelic('relic-key', 'us', 1234567, fetch),
-    origins: ['https://quack.host', 'https://status.quack.host'],
+    origins: ['https://status.quack.host'],
     pause: 0,
     log: (line) => lines.push(line),
   });
@@ -317,14 +317,14 @@ test('never hands on an address, a target, a city or a check not on the status p
   }
 });
 
-test('speaks HTTP as a browser on quack.host needs', async (t) => {
+test('speaks HTTP as a browser on status.quack.host needs', async (t) => {
   const { service, base } = await started();
   t.after(() => service.stop());
 
   assert.equal((await fetch(`${base}/up`)).status, 503, 'not up before it has figures');
   const early = await fetch(`${base}/service-status`);
   assert.equal(early.status, 503);
-  assert.equal(early.headers.get('access-control-allow-origin'), 'https://quack.host');
+  assert.equal(early.headers.get('access-control-allow-origin'), 'https://status.quack.host');
 
   service.start();
   await figures(base);
@@ -338,7 +338,7 @@ test('speaks HTTP as a browser on quack.host needs', async (t) => {
   for await (const chunk of raw) chunks.push(chunk as Buffer);
   assert.equal(raw.statusCode, 200);
   assert.equal(raw.headers['content-encoding'], 'br');
-  assert.equal(raw.headers['access-control-allow-origin'], 'https://quack.host');
+  assert.equal(raw.headers['access-control-allow-origin'], 'https://status.quack.host');
   assert.equal(raw.headers['content-type'], 'application/json; charset=utf-8');
   const etag = raw.headers.etag!;
   const decoded = JSON.parse(brotliDecompressSync(Buffer.concat(chunks)).toString()) as ServiceStatus;
@@ -347,16 +347,18 @@ test('speaks HTTP as a browser on quack.host needs', async (t) => {
   const again = await fetch(`${base}/service-status`, { headers: { 'if-none-match': etag } });
   assert.equal(again.status, 304);
 
-  // status.quack.host shows the same page, so its pages may read the figures too; any other site's may not.
+  // Service Status is status.quack.host, so its pages may read the figures; any other site's may not, quack.host's included.
   const asking = (origin: string) =>
     new Promise<IncomingMessage>((resolve) => get(`${base}/service-status`, { headers: { origin } }, resolve));
   const status = await asking('https://status.quack.host');
   status.resume();
   assert.equal(status.headers['access-control-allow-origin'], 'https://status.quack.host');
   assert.match(String(status.headers.vary), /\borigin\b/);
-  const other = await asking('https://example.com');
-  other.resume();
-  assert.equal(other.headers['access-control-allow-origin'], 'https://quack.host');
+  for (const origin of ['https://quack.host', 'https://example.com']) {
+    const other = await asking(origin);
+    other.resume();
+    assert.equal(other.headers['access-control-allow-origin'], 'https://status.quack.host');
+  }
 
   assert.equal((await fetch(`${base}/service-status`, { method: 'POST' })).status, 405);
   assert.equal((await fetch(`${base}/`)).status, 404);
@@ -371,7 +373,7 @@ test('keeps the last good figures when a part fails, and says when they are from
   const service = app({
     hetrixtools: hetrixtools('hetrix-key', flaky),
     newrelic: newrelic('relic-key', 'us', 1234567, flaky),
-    origins: ['https://quack.host', 'https://status.quack.host'],
+    origins: ['https://status.quack.host'],
     pause: 0,
     every: { state: 20, history: 20, load: 20 },
     log: (line) => lines.push(line),
@@ -398,4 +400,58 @@ test('keeps the last good figures when a part fails, and says when they are from
   assert.ok(first.updated.state && first.updated.history && first.updated.load);
   assert.ok(lines.some((line) => /^state: HetrixTools \/\S+: 429, rate limited until \d{4}-/.test(line)), lines.join('\n'));
   assert.ok(lines.some((line) => line === 'load: New Relic: 429'), lines.join('\n'));
+});
+
+test('asks for status.quack.host to be built again once its machines have held, and only when they change', async (t) => {
+  const { fetch: working } = upstream();
+  // While `dropped` is set, quack.host's check is off the status page, as when it is taken off in HetrixTools.
+  let dropped = false;
+  const changing: typeof globalThis.fetch = async (input, init) => {
+    const response = await working(input, init);
+    if (!dropped || !String(input).includes('/status-pages')) return response;
+    const body = await response.json();
+    for (const page of body.status_pages) page.monitors = page.monitors.filter((id: string) => id !== 'landing');
+    return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  };
+  // Cloudflare refuses the first time, as when it is down.
+  let refusals = 1;
+  const lines: string[] = [];
+  const service = app({
+    hetrixtools: hetrixtools('hetrix-key', changing),
+    newrelic: newrelic('relic-key', 'us', 1234567, changing),
+    origins: ['https://status.quack.host'],
+    pause: 0,
+    every: { state: 20, history: 60_000, load: 60_000 },
+    settle: 200,
+    rebuild: async () => {
+      if (refusals-- > 0) throw new Error('Cloudflare Pages: 500');
+    },
+    log: (line) => lines.push(line),
+  });
+  t.after(() => service.stop());
+  const builds = () => lines.filter((line) => line.startsWith('asked for status.quack.host'));
+  const until = async (done: () => boolean) => {
+    for (let tries = 0; tries < 300 && !done(); tries++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(done(), lines.join('\n'));
+  };
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  service.start();
+  await until(() => builds().length === 1);
+  assert.equal(lines[0], 'rebuild: Cloudflare Pages: 500', 'a refused build is asked for again');
+  assert.equal(builds()[0], 'asked for status.quack.host to be built again, with teal, greylag, vault.quack.host, quack.host');
+
+  await wait(400);
+  assert.equal(builds().length, 1, 'the same machines build nothing');
+
+  dropped = true;
+  await until(() => builds().length === 2);
+  assert.equal(builds()[1], 'asked for status.quack.host to be built again, with teal, greylag, vault.quack.host');
+
+  // Back for a moment, then gone again: shorter than `settle`, so nothing is built.
+  dropped = false;
+  await wait(40);
+  dropped = true;
+  await wait(400);
+  assert.equal(builds().length, 2, lines.join('\n'));
 });

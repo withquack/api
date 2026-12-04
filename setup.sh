@@ -7,8 +7,9 @@ set -euo pipefail
 fly apps create quack-api --org quackhost
 read -rsp 'HetrixTools API key: ' hetrixtools && echo
 read -rsp 'New Relic user key (NRAK-...): ' newrelic && echo
-# Through stdin, so neither key is on a command line.
-printf 'HETRIXTOOLS_API_KEY=%s\nNEW_RELIC_API_KEY=%s\n' "$hetrixtools" "$newrelic" | fly secrets import -a quack-api --stage
+read -rsp 'Deploy hook for status.quack.host (Cloudflare Pages: status > Settings > Builds > Deploy hooks): ' hook && echo
+# Through stdin, so no key is on a command line.
+printf 'HETRIXTOOLS_API_KEY=%s\nNEW_RELIC_API_KEY=%s\nSTATUS_DEPLOY_HOOK=%s\n' "$hetrixtools" "$newrelic" "$hook" | fly secrets import -a quack-api --stage
 fly deploy --ha=false
 fly certs add api.quack.host -a quack-api
 # In quack.host's DNS records in Cloudflare: api, an A record to the v4 address and an AAAA to the v6, proxy off.

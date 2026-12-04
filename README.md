@@ -4,4 +4,4 @@ The ducks' tally behind [Service Status]: each machine's uptime, from HetrixTool
 
 [QuackHost]: https://quack.host
 [Fly.io]: https://fly.io
-[Service Status]: https://quack.host/service-status/
+[Service Status]: https://status.quack.host/

@@ -1,10 +1,11 @@
-# The API at https://api.quack.host, which Service Status on quack.host and status.quack.host asks for its figures:
+# The API at https://api.quack.host, which Service Status, at status.quack.host, asks for its figures:
 # each machine's uptime, from HetrixTools, and its load, from New Relic, fetched on a schedule and kept in memory (see
 # src/app.ts). One machine, always running, with nothing on disk, so a deploy can be blue-green.
 #
 # Set up once with setup.sh. Then connect this repo in the dashboard (quack-api > Deployments), which deploys every
 # push to main. HETRIXTOOLS_STATUS_PAGE is needed only if HetrixTools ever has more than one status page of checks; the
-# log then lists them.
+# log then lists them. STATUS_DEPLOY_HOOK, in fly secrets, is status.quack.host's deploy hook in Cloudflare Pages, called
+# when the machines change so the page is built with a row for each.
 app = "quack-api"
 primary_region = "iad"
 kill_signal = "SIGTERM"
